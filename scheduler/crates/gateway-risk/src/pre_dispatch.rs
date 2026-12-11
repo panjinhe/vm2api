@@ -28,6 +28,8 @@ const REFUSAL_GUARD_MESSAGE: &str =
 const DEFAULT_ROUTE_MARGIN: f64 = 0.15;
 const DEFAULT_MAX_STATE_CHARS: usize = 16_000;
 pub const UPSTREAM_400_SESSION_BLOCK_MS: u64 = 10 * 60_000;
+/// Opt-in switch for the 10-minute session block on non-policy upstream 400s (default off).
+pub const UPSTREAM_400_BLOCK_SETTING: &str = "refusal_upstream_400_block_enabled";
 pub const UPSTREAM_400_SESSION_REASON: &str = "upstream_400";
 
 /// Classification result for an upstream HTTP 400/403/422 refusal or poisoned-session error,
@@ -901,6 +903,10 @@ impl UnifiedPreDispatchGate {
             setting_flag(&snapshot.settings, "refusal_device_block_enabled", true);
         let session_block_enabled =
             setting_flag(&snapshot.settings, "refusal_session_block_enabled", true);
+        // Non-policy upstream 400s (bad structure, unknown) say nothing about the conversation's
+        // content; blocking the session for them is opt-in, separate from refusal blocking.
+        let upstream_400_block_enabled = session_block_enabled
+            && setting_flag(&snapshot.settings, UPSTREAM_400_BLOCK_SETTING, false);
         let now_ms = Utc::now().timestamp_millis().max(0) as u64;
 
         let mut recorded: Option<BanRecord> = None;
@@ -958,7 +964,7 @@ impl UnifiedPreDispatchGate {
                     }
                 }
             }
-        } else if session_block_enabled {
+        } else if upstream_400_block_enabled {
             if let Some(sid) = principal
                 .session_id
                 .as_deref()
@@ -3268,6 +3274,21 @@ mod tests {
             .unwrap();
         assert!(skipped.is_none());
         assert!(store.violations.read().unwrap().is_empty());
+
+        // Non-policy blockable 400 (broken tool pairing) blocks nothing unless opted in.
+        let not_opted_in = gate
+            .record_upstream_400_refusal_or_session_ban(
+                &principal,
+                "req-tool-pair",
+                400,
+                Some("invalid_request_error"),
+                "unexpected tool_use_id found in tool_result blocks",
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(not_opted_in.is_none());
+        assert!(store.session_bans.read().unwrap().is_empty());
 
         // Real policy refusal writes both violation & session ban and clears ban_cache immediately.
         let written = gate
