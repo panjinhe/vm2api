@@ -10,6 +10,7 @@ import {
   normalizeBindings,
   projectAccount,
   projectLogRow,
+  sanitizeViewerPayload,
 } from '../../src/lib/admin/gemini-viewer.mjs'
 
 const RAW_ENV = {
@@ -51,41 +52,205 @@ const RAW_ENV = {
   credential_lifecycle: { credential_key: 'secret' },
 }
 
-test('viewer role sees only the audit page and only /api/panel/gv/* reads', () => {
+test('viewer role opens the stock VM and logs pages read-only', () => {
   assert.equal(normalizePanelRole('gemini_viewer'), 'gemini_viewer')
-  assert.deepEqual(viewsForRole('gemini_viewer'), ['gemini-audit'])
+  assert.deepEqual(viewsForRole('gemini_viewer'), ['vm', 'logs'])
   assert.equal(canViewPage('gemini_viewer', 'statistics'), false)
+  assert.equal(canViewPage('gemini_viewer', 'vm'), true)
   assert.equal(canViewPage('admin', 'gemini-audit'), true)
-  assert.equal(canViewPage('super', 'gemini-audit'), false)
 
   const ok = (m, p, r = 'gemini_viewer') => authorizePanelRoute(m, p, r).ok
-  assert.equal(ok('GET', '/api/panel/gv/accounts'), true)
-  assert.equal(ok('GET', '/api/panel/gv/logs'), true)
-  assert.equal(ok('GET', '/api/panel/gv/stats'), true)
-  assert.equal(ok('GET', '/api/panel/gv/logs/abc/attempts'), true)
-  assert.equal(ok('GET', '/api/panel/onboarding'), true)
   for (const p of [
-    '/api/panel/gemini',
+    '/api/panel/gv/accounts',
+    '/api/panel/gv/logs',
+    '/api/panel/gv/live',
     '/api/panel/vms',
-    '/api/panel/usage-logs',
-    '/api/panel/statistics',
-    '/api/panel/request-logs',
+    '/api/panel/gemini',
     '/api/panel/pool/stream',
+    '/api/panel/usage-logs',
+    '/api/panel/usage-logs/summary',
+    '/api/panel/usage-logs/filter-options',
+    '/api/panel/usage-logs/active-sessions',
+    '/api/panel/usage-logs/overview',
+    '/api/panel/request-logs/stats',
+    '/api/panel/request-logs/abc',
+    '/api/panel/request-logs/abc/attempts',
+    '/api/panel/onboarding',
+  ]) {
+    assert.equal(ok('GET', p), true, p)
+  }
+  for (const p of [
+    '/api/panel/request-logs/export',
+    '/api/panel/request-logs',
+    '/api/panel/vms/vm-a-1',
+    '/api/panel/vms/vm-a-1/health',
+    '/api/panel/gemini/environments/x/stats',
+    '/api/panel/proxies',
+    '/api/panel/statistics',
     '/api/panel/dashboard',
     '/api/panel/api-keys',
+    '/api/panel/users',
     '/api/panel/crag-shop/plans',
     '/api/panel/gemini/crag-shop/quote',
     '/api/panel/gv/bindings',
   ]) {
     assert.equal(ok('GET', p), false, p)
   }
-  assert.equal(ok('POST', '/api/panel/gv/accounts'), false)
+  for (const p of [
+    '/api/panel/vms/vm-a-1/schedulable',
+    '/api/panel/vms/vm-a-1/activate',
+    '/api/panel/probe',
+    '/api/panel/routing',
+  ]) {
+    assert.equal(ok('POST', p), false, p)
+    assert.equal(ok('PUT', p), false, p)
+  }
   assert.equal(ok('PUT', '/api/panel/gv/bindings'), false)
-  // Bindings are admin-only; other roles cannot open the audit routes.
   assert.equal(ok('PUT', '/api/panel/gv/bindings', 'admin'), true)
-  assert.equal(ok('GET', '/api/panel/gv/accounts', 'admin'), true)
   assert.equal(ok('GET', '/api/panel/gv/accounts', 'super'), false)
   assert.equal(ok('GET', '/api/panel/gv/logs', 'user'), false)
+})
+
+test('viewer payloads drop money, plan, supplier, owner and bodies', () => {
+  const vms = {
+    ok: true,
+    data: {
+      main_pools: { anthropic: {} },
+      items: [
+        {
+          id: 'vm-a-1',
+          email: 'a@b.com',
+          today_cost: 3,
+          window_7d_cost: 9,
+          today_tokens: 100,
+          utilization_5h: 20,
+          plan_type: 'max',
+          subscription_type: 'max',
+          verified_subscription: { subscription_type: 'max' },
+          supplier: { supplier_email: 's@x.com' },
+          supplier_name: 'sup',
+          owner_user_id: 'u1',
+          estimate_7d: { spent_usd: 1 },
+          lifetime_usage: { cost: 5, tokens: 9 },
+          credential_lifecycle: { total_cost: 1, requests: 2, credential_key: 'k' },
+          proxy: { host: '1.2.3.4', port: 80 },
+          fingerprint: { hostname: 'h' },
+          node_name: 'n',
+        },
+      ],
+    },
+  }
+  const out = sanitizeViewerPayload('/api/panel/vms', vms, { viewerUsage: { today_cost: 0 } })
+  const item = out.data.items[0]
+  assert.equal(out.data.main_pools, undefined)
+  assert.deepEqual(out.data.viewer_usage, { today_cost: 0 })
+  assert.equal(item.plan_hidden, true)
+  assert.equal(item.email, 'a@b.com')
+  assert.equal(item.today_tokens, 100)
+  assert.equal(item.utilization_5h, 20)
+  assert.deepEqual(item.proxy, { host: '1.2.3.4', port: 80 })
+  assert.deepEqual(item.lifetime_usage, { tokens: 9 })
+  assert.deepEqual(item.credential_lifecycle, { requests: 2 })
+  const text = JSON.stringify({ ...out.data, viewer_usage: null })
+  for (const bad of [
+    'today_cost',
+    'window_7d_cost',
+    'plan_type',
+    'subscription_type',
+    'supplier',
+    's@x.com',
+    'owner_user_id',
+    'estimate_7d',
+    'fingerprint',
+    'node_name',
+    'credential_key',
+  ]) {
+    assert.equal(text.includes(bad), false, bad)
+  }
+
+  const gem = sanitizeViewerPayload(
+    '/api/panel/gemini',
+    {
+      ok: true,
+      data: {
+        environments: [
+          {
+            id: 'g',
+            proxy_id: 'px1',
+            account: { plan: 'Pro', email: 'e@g.com', project_id: 'p1' },
+            usage: { today_cost: 1, today_tokens: 2 },
+            supplier_id: 's',
+          },
+        ],
+      },
+    },
+    {
+      proxyById: new Map([
+        ['px1', { id: 'px1', host: '9.9.9.9', port: 1, username: 'u', password: 'p', bound_vm_ids: ['x'] }],
+      ]),
+    },
+  )
+  const env = gem.data.environments[0]
+  assert.deepEqual(env.account, { email: 'e@g.com', project_id: 'p1' })
+  assert.deepEqual(env.usage, { today_tokens: 2 })
+  assert.deepEqual(env.proxy_view, { id: 'px1', host: '9.9.9.9', port: 1 })
+  assert.equal(env.supplier_id, undefined)
+
+  const detail = sanitizeViewerPayload('/api/panel/request-logs/r1', {
+    ok: true,
+    item: {
+      request_id: 'r1',
+      actual_cost: 1,
+      session_id: 's',
+      error_message: 'boom',
+      inbound_body: { messages: [] },
+      outbound_body: {},
+      headers: {},
+      response: {},
+      user_id: 'u',
+      api_key_id: 'k',
+      user_agent: 'ua',
+      ip_address: '1.1.1.1',
+    },
+  })
+  assert.deepEqual(detail.item, { request_id: 'r1', actual_cost: 1, session_id: 's', error_message: 'boom' })
+
+  const rows = sanitizeViewerPayload('/api/panel/usage-logs', {
+    ok: true,
+    data: {
+      items: [
+        {
+          requestId: 'r',
+          costUsd: 1,
+          sessionId: 's',
+          errorMessage: 'e',
+          userName: 'n',
+          keyName: 'k',
+          clientIp: 'i',
+          userAgent: 'u',
+          vmEmail: 'v@x',
+        },
+      ],
+    },
+  })
+  assert.deepEqual(rows.data.items[0], {
+    requestId: 'r',
+    costUsd: 1,
+    sessionId: 's',
+    errorMessage: 'e',
+    vmEmail: 'v@x',
+  })
+
+  const opts = sanitizeViewerPayload('/api/panel/usage-logs/filter-options', {
+    ok: true,
+    data: { users: [{ id: 1 }], keys: [{ id: 2 }], models: ['m'] },
+  })
+  assert.deepEqual(opts.data, { users: [], keys: [], models: ['m'] })
+  const stats = sanitizeViewerPayload('/api/panel/request-logs/stats', {
+    ok: true,
+    data: { totals: { n: 1 }, config: { secret: 1 } },
+  })
+  assert.equal(stats.data.config, null)
 })
 
 test('account projection keeps only the approved fields', () => {
@@ -179,6 +344,12 @@ function sqliteDeps(rows, bindings) {
     status INTEGER, final_state TEXT, error_code TEXT, attempt_count INTEGER, stream INTEGER, input_tokens INTEGER,
     output_tokens INTEGER, cache_read_tokens INTEGER, reasoning_effort TEXT, actual_reasoning_effort TEXT,
     first_token_ms INTEGER, duration_ms INTEGER, actual_cost REAL, session_id TEXT, api_key_id TEXT)`)
+  db.exec(
+    `CREATE TABLE credential_lifecycles (slot_id TEXT, slot_code TEXT, email TEXT, provider TEXT, loaded_at TEXT)`,
+  )
+  db.prepare(
+    `INSERT INTO credential_lifecycles VALUES ('gemini:gemini-old', 'g-05', 'retired@gmail.com', 'gemini', '2026-12-01')`,
+  ).run()
   db.exec(`CREATE TABLE request_attempts (request_id TEXT, attempt_no INTEGER, vm_id TEXT, model TEXT,
     upstream_status INTEGER, terminal_state TEXT, action TEXT, ttft_ms INTEGER, latency_ms INTEGER, started_at TEXT)`)
   const ins = db.prepare(`INSERT INTO usage_logs (id, request_id, created_at, model, requested_model, upstream_model,
@@ -231,6 +402,12 @@ async function pgDeps(rows, bindings) {
     status INTEGER, final_state TEXT, error_code TEXT, attempt_count INTEGER, stream INTEGER, input_tokens INTEGER,
     output_tokens INTEGER, cache_read_tokens INTEGER, reasoning_effort TEXT, actual_reasoning_effort TEXT,
     first_token_ms BIGINT, duration_ms BIGINT, actual_cost DOUBLE PRECISION, session_id TEXT, api_key_id TEXT)`)
+  await c.query(
+    `CREATE TABLE credential_lifecycles (slot_id TEXT, slot_code TEXT, email TEXT, provider TEXT, loaded_at TEXT)`,
+  )
+  await c.query(
+    `INSERT INTO credential_lifecycles VALUES ('gemini:gemini-old', 'g-05', 'retired@gmail.com', 'gemini', '2026-12-01')`,
+  )
   await c.query(`CREATE TABLE request_attempts (request_id TEXT, attempt_no INTEGER, vm_id TEXT, model TEXT,
     upstream_status INTEGER, terminal_state TEXT, action TEXT, ttft_ms BIGINT, latency_ms BIGINT, started_at TEXT)`)
   for (const r of rows) {
@@ -313,6 +490,16 @@ const ROWS = (t) => [
     key: 'key_cust',
   },
   {
+    request_id: 'own-old',
+    created_at: '2026-12-11T10:00:00.000Z',
+    model: 'gemini-4-neon',
+    vm_id: 'gemini:gemini-old',
+    via: 'craggemini',
+    protocol: 'google.gemini',
+    status: 200,
+    key: 'key_cust',
+  },
+  {
     request_id: 'other-1',
     created_at: t,
     model: 'gemini-4-hydrogen',
@@ -349,7 +536,7 @@ async function scenario(deps) {
 
   const logs = await call(h, '/api/panel/gv/logs?range=24h', me)
   assert.equal(logs.status, 200)
-  assert.deepEqual(logs.body.data.items.map((r) => r.request_id).sort(), ['own-1', 'own-2'])
+  assert.deepEqual(logs.body.data.items.map((r) => r.request_id).sort(), ['own-1', 'own-2', 'own-old'])
   // Pages by (created_at, id) with text ids (production ids are UUIDs).
   const p1 = await call(h, '/api/panel/gv/logs?range=24h&limit=1', me)
   const c = p1.body.data.next_cursor
@@ -361,12 +548,13 @@ async function scenario(deps) {
   )
   assert.equal(p2.body.data.items.length, 1)
   assert.notEqual(p2.body.data.items[0].request_id, p1.body.data.items[0].request_id)
-  assert.equal(p2.body.data.next_cursor, null)
+  assert.ok(p2.body.data.next_cursor)
   assert.equal(logs.body.data.items[0].slot, 'g-17')
 
   const stats = await call(h, '/api/panel/gv/stats?range=24h', me)
   assert.equal(stats.body.data.by_model.length, 2)
-  assert.equal(stats.body.data.by_slot[0].requests, 2)
+  assert.ok(stats.body.data.by_slot.some((r) => r.slot === 'g-05'))
+  assert.equal(stats.body.data.by_slot.find((r) => r.slot === 'g-17').requests, 2)
   assert.equal(stats.body.data.by_slot[0].slot, 'g-17')
 
   const att = await call(h, '/api/panel/gv/logs/own-1/attempts', me)
@@ -389,8 +577,24 @@ async function scenario(deps) {
     user: 'root',
     role: 'admin',
   })
-  assert.equal(preview.body.data.items.length, 2)
+  assert.equal(preview.body.data.items.length, 3)
 
   const accounts = await call(h, '/api/panel/gv/accounts', me)
   assert.equal(accounts.body.data.accounts[0].traffic_24h.requests, 3)
+
+  // Retired slots keep their name in the customer's own logs.
+  const old = logs.body.data.items.find((r) => r.request_id === 'own-old')
+  assert.equal(old.slot, 'g-05')
+  assert.equal(old.account, 're***@gmail.com')
+  assert.equal(old.account_retired, true)
+
+  // Live: all Gemini traffic in the window, nobody's identity, no Claude.
+  const live = await call(h, '/api/panel/gv/live?minutes=120', me)
+  assert.equal(live.status, 200)
+  assert.equal(live.body.data.summary.requests, 3)
+  assert.equal(live.body.data.items.length, 3)
+  for (const r of live.body.data.items) {
+    for (const k of ['request_id', 'session_id', 'cost_usd', 'api_key_id', 'user_id']) assert.equal(k in r, false, k)
+    assert.notEqual(r.requested_model, 'claude-opus')
+  }
 }

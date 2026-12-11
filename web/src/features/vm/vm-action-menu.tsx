@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { meQueryOptions } from '@/features/auth/queries'
+import { useReadOnlyPanel } from '@/features/auth/read-only'
 import {
   GEMINI_INVENTORY_KEY,
   probeGeminiEnvironmentUsage,
@@ -65,6 +66,7 @@ export function VmActionMenu({
   vm: Vm
   className?: string
 }) {
+  const readOnly = useReadOnlyPanel()
   const qc = useQueryClient()
   const actions = useVmActions()
   const me = useQuery(meQueryOptions())
@@ -92,6 +94,7 @@ export function VmActionMenu({
       : '当前没有冷却或熔断')
   const admin = me.data?.role === 'admin'
   const perms = useVmPerms()
+  if (readOnly) return null
   if (vm.gemini) {
     const env = vm.gemini
     const canUsage =

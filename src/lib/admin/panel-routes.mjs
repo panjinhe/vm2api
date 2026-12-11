@@ -192,7 +192,13 @@ import { publicEndpointView, fetchUpstreamModels, API_ENDPOINT_PRESETS } from '.
 import { runAnthropicConsole, resolveConsoleProxyUrl, savedEndpointKey } from './anthropic-console.mjs'
 import { publicUserView } from './panel-users.mjs'
 import { authorizePanelRoute, mePayload, panelIdentity } from './panel-acl.mjs'
-import { GEMINI_VIEWER_BINDINGS_KEY, createGeminiViewerHandler, isGeminiViewerPath } from './gemini-viewer.mjs'
+import {
+  GEMINI_VIEWER_BINDINGS_KEY,
+  GEMINI_VIEWER_ROLE,
+  createGeminiViewerHandler,
+  isGeminiViewerPath,
+  sanitizeViewerPayload,
+} from './gemini-viewer.mjs'
 import { INTEGRATION_DELEGATED, INTEGRATION_TOKEN_ID, handleIntegrationAdminRoute } from './integration-routes.mjs'
 import { IntegrationTokenStore } from './integration-tokens.mjs'
 import {
@@ -3137,6 +3143,25 @@ export function createPanelHandler(ctx) {
       if (isGeminiViewerPath(p)) {
         return geminiViewer(req, res, url, panelIdentity(req), json)
       }
+      if (panelIdentity(req).role === GEMINI_VIEWER_ROLE && !res._integrationJson) {
+        // Read-only customer on the stock pages: every success payload is sanitized on the way out.
+        const opts = {}
+        if (p === '/api/panel/vms') {
+          opts.viewerUsage = await geminiViewer.viewerUsage(panelIdentity(req)).catch(() => null)
+          // viewer_usage is not part of the slot ETag, so never answer 304 here.
+          if (req.headers) delete req.headers['if-none-match']
+        }
+        if (p === '/api/panel/gemini') {
+          try {
+            const snap = ctx.proxyPool?.panelSnapshot?.({ role: 'admin' })
+            opts.proxyById = new Map((snap?.proxies || []).map((px) => [px.id, px]))
+          } catch {
+            opts.proxyById = new Map()
+          }
+        }
+        res._integrationJson = (target, status, payload, ...rest) =>
+          ctx.json(target, status, status < 400 ? sanitizeViewerPayload(p, payload, opts) : payload, ...rest)
+      }
       if (p === '/api/panel/artifacts' || p.startsWith('/api/panel/artifacts/')) {
         return handleArtifactDownload(req, res, p)
       }
@@ -3772,9 +3797,9 @@ export function createPanelHandler(ctx) {
           }
           const hasPoolBinding = Boolean(
             poolBinding &&
-              (poolBinding.pool_binding_mode === 'strict_pool' ||
-                poolBinding.default_pool_id ||
-                poolBinding.allowed_pool_ids.length > 0),
+            (poolBinding.pool_binding_mode === 'strict_pool' ||
+              poolBinding.default_pool_id ||
+              poolBinding.allowed_pool_ids.length > 0),
           )
           const scope = normalizeKeyScope(scopeInput, { isApi, hasPoolBinding })
           const pools = vmPoolsFor(apiKeyStore.db)
@@ -3991,8 +4016,8 @@ export function createPanelHandler(ctx) {
           const effectiveHasPoolBinding = poolBinding
             ? Boolean(
                 poolBinding.pool_binding_mode === 'strict_pool' ||
-                  poolBinding.default_pool_id ||
-                  poolBinding.allowed_pool_ids.length > 0,
+                poolBinding.default_pool_id ||
+                poolBinding.allowed_pool_ids.length > 0,
               )
             : Boolean(currentRec?.default_pool_id || currentRec?.pool_binding_mode === 'strict_pool')
           const scope = normalizeKeyScope(scopeInput, {
@@ -7779,8 +7804,8 @@ export function createPanelHandler(ctx) {
                 !kvmSlot &&
                 Boolean(
                   (record.machine_profile && typeof record.machine_profile === 'object') ||
-                    record.machine_profile_opt_in === true ||
-                    record.machine_profile_mode === '3os',
+                  record.machine_profile_opt_in === true ||
+                  record.machine_profile_mode === '3os',
                 )
               delete record.machine_profile
               if (kvmSlot) delete record.machine_profile_opt_in

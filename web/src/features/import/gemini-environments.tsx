@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type { VmProxySnap } from '@/types/panel-vm'
 import type {
   AutoStopSummary,
   CredentialHealthMode,
@@ -247,6 +248,10 @@ export type GeminiComputerProfile = {
 }
 
 export type GeminiEnvironment = GeminiPanelEvidence & {
+  /** 只读客户视图：服务端已去掉订阅类型。 */
+  plan_hidden?: boolean
+  /** 只读客户视图：服务端附带的代理（没有代理池可查时用）。 */
+  proxy_view?: VmProxySnap | null
   id: string
   slot_code?: string | null
   slot_seq?: number | null

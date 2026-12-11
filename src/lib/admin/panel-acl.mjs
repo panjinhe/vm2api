@@ -1,5 +1,10 @@
 import { cragShopRoute, geminiCragShopRoute } from './crag-shop.mjs'
-import { GEMINI_VIEWER_ROLE, geminiViewerRouteAllowed, isGeminiViewerPath } from './gemini-viewer.mjs'
+import {
+  GEMINI_VIEWER_ROLE,
+  geminiViewerRouteAllowed,
+  isGeminiViewerPath,
+  viewerPanelRouteAllowed,
+} from './gemini-viewer.mjs'
 
 /**
  * Panel RBAC.
@@ -7,8 +12,8 @@ import { GEMINI_VIEWER_ROLE, geminiViewerRouteAllowed, isGeminiViewerPath } from
  *   admin  — full console + user management
  *   super  — overview / cluster / logs / statistics + VM page (schedule only)
  *   user   — tenant: vm (view, no reauth) / keys / billing / logs / statistics
- *   gemini_viewer — external customer, read-only: the Gemini audit page and
- *            nothing else (no Claude data, no other panel route); see gemini-viewer.mjs
+ *   gemini_viewer — external customer, read-only: the stock vm and logs pages, with every payload
+ *            sanitized (no money, plan, supplier, owner or bodies); see gemini-viewer.mjs
  */
 
 export const PANEL_VIEWS = [
@@ -34,12 +39,13 @@ export const PANEL_VIEWS = [
   'billing',
   'crag-subscription',
   'gemini-audit',
+  'lifecycles',
 ]
 
 const ROLE_VIEWS = {
-  user: ['vm', 'keys', 'billing', 'logs', 'statistics', 'crag-subscription'],
-  super: ['overview', 'cluster', 'logs', 'statistics', 'vm', 'crag-subscription'],
-  [GEMINI_VIEWER_ROLE]: ['gemini-audit'],
+  user: ['vm', 'lifecycles', 'keys', 'billing', 'logs', 'statistics', 'crag-subscription'],
+  super: ['overview', 'cluster', 'logs', 'statistics', 'vm', 'lifecycles', 'crag-subscription'],
+  [GEMINI_VIEWER_ROLE]: ['vm', 'logs'],
   admin: PANEL_VIEWS.slice(),
 }
 
@@ -240,7 +246,7 @@ export function authorizePanelRoute(method, path, role) {
       : { ok: false, role: r, code: 'forbidden', message: '当前权限无法执行此操作' }
   }
   if (r === GEMINI_VIEWER_ROLE) {
-    if (p === '/api/panel/onboarding' && (m === 'GET' || m === 'PUT')) return { ok: true, role: r }
+    if (viewerPanelRouteAllowed(m, p)) return { ok: true, role: r }
     return { ok: false, role: r, code: 'forbidden', message: '当前权限无法执行此操作' }
   }
   if (r === 'admin') return { ok: true, role: r }

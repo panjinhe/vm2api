@@ -39,6 +39,7 @@ import {
   type SupplierFilterValue,
 } from '@/features/afo/types'
 import { meQueryOptions } from '@/features/auth/queries'
+import { isReadOnlyRole } from '@/features/auth/read-only'
 import {
   GeminiStartupStatus,
   geminiInventoryOptions,
@@ -272,7 +273,11 @@ export function VmListPage() {
   const me = useQuery(meQueryOptions())
   const vmsQ = useQuery(vmsListQueryOptions(5000))
   const isAdmin = me.data?.role === 'admin'
-  const gemini = useQuery({ ...geminiInventoryOptions(), enabled: isAdmin })
+  const readOnly = isReadOnlyRole(me.data?.role)
+  const gemini = useQuery({
+    ...geminiInventoryOptions(),
+    enabled: isAdmin || readOnly,
+  })
   const proxies = useQuery({ ...proxiesQueryOptions(), enabled: isAdmin })
   const schedulerPools = useQuery({
     ...schedulerPoolsQueryOptions(),
@@ -414,7 +419,7 @@ export function VmListPage() {
       }),
     [vmsQ.data?.items]
   )
-  const geminiInventory = isAdmin ? gemini.data : undefined
+  const geminiInventory = isAdmin || readOnly ? gemini.data : undefined
   const geminiNeedsMaintenance =
     gemini.isError ||
     (geminiInventory &&
@@ -585,7 +590,13 @@ export function VmListPage() {
         ) : null}
         {isOpsTheme ? (
           <div className='mb-3 space-y-2'>
-            <VmOpsSummaryStrip vms={list} showSlotCode={showSlotCode} />
+            <VmOpsSummaryStrip
+              vms={list}
+              showSlotCode={showSlotCode}
+              viewerUsage={
+                readOnly ? (vmsQ.data?.viewer_usage ?? null) : undefined
+              }
+            />
             <OpsZoneFilterStrip
               vms={scoped}
               filter={filter}
@@ -598,6 +609,9 @@ export function VmListPage() {
             vms={scoped}
             filter={filter}
             onFilter={setFilter}
+            viewerUsage={
+              readOnly ? (vmsQ.data?.viewer_usage ?? null) : undefined
+            }
           />
         )}
         <div
@@ -610,7 +624,7 @@ export function VmListPage() {
             vms={slots}
             kind={kind}
             onChange={setKind}
-            showGemini={isAdmin}
+            showGemini={isAdmin || readOnly}
           />
           <Separator
             orientation='vertical'

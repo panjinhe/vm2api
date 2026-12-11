@@ -184,7 +184,8 @@ export function geminiEnvMatchesOwnerScope(envOwnerId, scope = PLATFORM_SCOPE) {
 }
 
 export function filterVmsForPanel(vms, { role, userId } = {}) {
-  if (role === 'admin' || role === 'super') return vms
+  // gemini_viewer: read-only customer that sees the whole fleet through a sanitized payload.
+  if (role === 'admin' || role === 'super' || role === 'gemini_viewer') return vms
   const owner = normalizeOwnerId(userId)
   if (!owner) return []
   return (vms || []).filter((vm) => vmOwnerId(vm) === owner)

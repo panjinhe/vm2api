@@ -344,9 +344,11 @@ export function geminiSlot(
       ? { auto_stop: environment.auto_stop }
       : {}),
     // Same pool row a normal slot carries, so ProxyChip renders one way for both.
-    proxy: proxies?.find((p) => p.id === environment.proxy_id) ?? {
-      id: environment.proxy_id,
-    },
+    proxy: proxies?.find((p) => p.id === environment.proxy_id) ??
+      environment.proxy_view ?? {
+        id: environment.proxy_id,
+      },
+    ...(environment.plan_hidden ? { plan_hidden: true } : {}),
     proxy_id: environment.proxy_id,
     proxy_configured: true,
     credential_mode: environment.auth_method === 'oauth' ? 'oauth' : 'apikey',

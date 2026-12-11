@@ -43,6 +43,7 @@ const PANEL_VIEWS: ViewId[] = [
   'billing',
   'crag-subscription',
   'gemini-audit',
+  'lifecycles',
 ]
 const ROLE_VIEWS: Record<
   'admin' | 'super' | 'user' | 'gemini_viewer',
@@ -55,10 +56,12 @@ const ROLE_VIEWS: Record<
     'logs',
     'statistics',
     'vm',
+    'lifecycles',
     'crag-subscription',
   ],
   user: [
     'vm',
+    'lifecycles',
     'proxies',
     'keys',
     'billing',
@@ -66,7 +69,7 @@ const ROLE_VIEWS: Record<
     'statistics',
     'crag-subscription',
   ],
-  gemini_viewer: ['gemini-audit'],
+  gemini_viewer: ['vm', 'logs'],
 }
 
 const concrete = (path: string) =>
@@ -182,11 +185,13 @@ describe('pages each role can open', () => {
     ])
   })
 
-  it('gemini viewer opens the audit page only', () => {
+  it('gemini viewer opens the stock VM and logs pages only', () => {
     expect(openPages(ROLE_VIEWS.gemini_viewer)).toEqual([
       '/',
       '/account',
-      '/gemini-audit',
+      '/logs',
+      '/vm',
+      '/vm/$id',
     ])
   })
 

@@ -21,6 +21,7 @@ describe('sidebar permissions', () => {
       'statistics',
       'overview',
       'vm',
+      'lifecycles',
     ])
 
     expect(groups[0].title).toBe('监控')

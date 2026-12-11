@@ -32,7 +32,7 @@ const ALL_GROUPS: NavGroup[] = [
       { title: '总览', url: '/overview', icon: LayoutDashboard },
       { title: '统计', url: '/statistics', icon: ChartColumn },
       { title: '日志', url: '/logs', icon: ScrollText },
-      { title: 'Gemini 审计', url: '/gemini-audit', icon: ShieldCheck },
+      { title: '只读客户', url: '/gemini-audit', icon: ShieldCheck },
     ],
   },
   {

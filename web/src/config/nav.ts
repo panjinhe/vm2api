@@ -23,6 +23,7 @@ export type ViewId =
   | 'users'
   | 'wrap'
   | 'gemini-audit'
+  | 'lifecycles'
 
 export const VIEW_TITLES: Record<ViewId, string> = {
   overview: '总览',
@@ -46,7 +47,8 @@ export const VIEW_TITLES: Record<ViewId, string> = {
   settings: '设置',
   users: '用户',
   wrap: '内核',
-  'gemini-audit': 'Gemini 号池审计',
+  'gemini-audit': '只读客户',
+  lifecycles: '账号生命周期',
 }
 
 // 监控组四页的职责边界，避免同一块数据在多页重复出现。
@@ -54,8 +56,8 @@ export const VIEW_DESCRIPTIONS: Partial<Record<ViewId, string>> = {
   overview: '集群健康、账号可用性与近 1 小时服务质量',
   statistics: '今日与历史的请求、费用、Token 和缓存；租户可按每台可用 VM 查看',
   logs: '逐条请求记录，支持筛选、导出与查看详情',
-  'gemini-audit':
-    'Gemini 号的状态与额度，以及你的每条请求由哪个号服务、上游返回的模型',
+  'gemini-audit': '只读客户的 Key 绑定与预览',
+  lifecycles: '每个账号从上号到下线的记录',
 }
 
 type AuthenticatedPath<T = keyof FileRoutesById> =
@@ -81,7 +83,7 @@ export const ROUTE_VIEWS = {
   '/cluster': 'cluster',
   '/vm': 'vm',
   // 账号生命周期页面对所有拥有虚拟机视图的角色开放（admin / super / user），租户后端按归属隔离。
-  '/lifecycles': 'vm',
+  '/lifecycles': 'lifecycles',
   '/import': 'import',
   '/pools': 'pools',
   '/specs': 'specs',
