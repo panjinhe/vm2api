@@ -3797,9 +3797,9 @@ export function createPanelHandler(ctx) {
           }
           const hasPoolBinding = Boolean(
             poolBinding &&
-            (poolBinding.pool_binding_mode === 'strict_pool' ||
-              poolBinding.default_pool_id ||
-              poolBinding.allowed_pool_ids.length > 0),
+              (poolBinding.pool_binding_mode === 'strict_pool' ||
+                poolBinding.default_pool_id ||
+                poolBinding.allowed_pool_ids.length > 0),
           )
           const scope = normalizeKeyScope(scopeInput, { isApi, hasPoolBinding })
           const pools = vmPoolsFor(apiKeyStore.db)
@@ -4016,8 +4016,8 @@ export function createPanelHandler(ctx) {
           const effectiveHasPoolBinding = poolBinding
             ? Boolean(
                 poolBinding.pool_binding_mode === 'strict_pool' ||
-                poolBinding.default_pool_id ||
-                poolBinding.allowed_pool_ids.length > 0,
+                  poolBinding.default_pool_id ||
+                  poolBinding.allowed_pool_ids.length > 0,
               )
             : Boolean(currentRec?.default_pool_id || currentRec?.pool_binding_mode === 'strict_pool')
           const scope = normalizeKeyScope(scopeInput, {
@@ -7804,8 +7804,8 @@ export function createPanelHandler(ctx) {
                 !kvmSlot &&
                 Boolean(
                   (record.machine_profile && typeof record.machine_profile === 'object') ||
-                  record.machine_profile_opt_in === true ||
-                  record.machine_profile_mode === '3os',
+                    record.machine_profile_opt_in === true ||
+                    record.machine_profile_mode === '3os',
                 )
               delete record.machine_profile
               if (kvmSlot) delete record.machine_profile_opt_in
