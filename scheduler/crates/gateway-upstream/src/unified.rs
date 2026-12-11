@@ -2577,6 +2577,14 @@ impl PendingAttemptFailure {
     /// in usage logs and failure reports.
     fn client_canonical(&self) -> std::borrow::Cow<'_, CanonicalStreamError> {
         let c = &self.canonical;
+        // The Google AI Plan per-model limits carry the gateway's own wording (which model, when it
+        // resets, switch models), not the account's upstream text, and it is actionable.
+        if matches!(
+            c.code.as_str(),
+            "google_ai_plan_rate_limit" | "google_ai_plan_daily_limit"
+        ) {
+            return std::borrow::Cow::Borrowed(c);
+        }
         let (status, code, message) = if matches!(
             self.error_class,
             ErrorClass::RateLimit429 | ErrorClass::QuotaExhausted
@@ -16630,7 +16638,11 @@ mod tests {
         };
         // A pre-first-frame SSE auth error arrives non-retryable; it is about the account.
         let revoked = PendingAttemptFailure::from_canonical(
-            mk(401, "authentication_error", "OAuth access token has been revoked."),
+            mk(
+                401,
+                "authentication_error",
+                "OAuth access token has been revoked.",
+            ),
             None,
             false,
         );
@@ -16661,12 +16673,7 @@ mod tests {
             None,
         );
         assert_eq!(gemini_verify.client_canonical().status, 503);
-        assert!(
-            !gemini_verify
-                .client_canonical()
-                .message
-                .contains("Verify")
-        );
+        assert!(!gemini_verify.client_canonical().message.contains("Verify"));
 
         let license = PendingAttemptFailure {
             canonical: mk(403, "crag_license_denied", "license_invalid"),
@@ -16685,8 +16692,11 @@ mod tests {
             bad_request.client_canonical().message,
             "messages: field required"
         );
-        let overloaded =
-            PendingAttemptFailure::from_canonical(mk(529, "overloaded_error", "Overloaded"), None, false);
+        let overloaded = PendingAttemptFailure::from_canonical(
+            mk(529, "overloaded_error", "Overloaded"),
+            None,
+            false,
+        );
         assert_eq!(overloaded.client_canonical().message, "Overloaded");
     }
 

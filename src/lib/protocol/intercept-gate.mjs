@@ -849,7 +849,10 @@ export function recordGeminiUpstreamUnsupportedSessionBlock({
     }
   }
   let ban = null
-  if (policy?.session_block_enabled === false) {
+  if (
+    policy?.session_block_enabled === false ||
+    (verdict.category !== 'policy_refusal' && policy?.upstream_400_block_enabled !== true)
+  ) {
     mergeLogErrorDetails(logBag, {
       upstream_400_category: verdict.category,
       upstream_400_action: 'skipped',
